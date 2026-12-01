@@ -109,7 +109,8 @@ class StatusResolver {
    *   The processed export array.
    */
   protected function processExportArrayForComparison(array $array): array {
-    unset($array['_meta']['entity_id']);
+    // Exports from Lark 2.2 and earlier recorded the entity's ID and label.
+    unset($array['_meta']['entity_id'], $array['_meta']['label']);
     $array = $this->removeReferenceIds($array);
     $this->deepUnsetAll($array, $this->larkSettings->ignoredComparisonKeysArray());
     return $array;

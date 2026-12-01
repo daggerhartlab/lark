@@ -189,10 +189,10 @@ class ExportableFactoryTest extends KernelTestBase {
     $from_second = $this->factory()->createFromSourceWithDependencies('second', $node->uuid())[$node->uuid()];
 
     $this->assertSame('first', $from_first->getSource()->id());
-    $this->assertSame('First title', $from_first->getSourceExportArray()->label());
+    $this->assertSame('First title', $from_first->getSourceExportArray()->getField('title')[0]['value']);
     $this->assertSame(ExportableStatus::OutOfSync, $from_first->getStatus());
     $this->assertSame('second', $from_second->getSource()->id());
-    $this->assertSame('Second title', $from_second->getSourceExportArray()->label());
+    $this->assertSame('Second title', $from_second->getSourceExportArray()->getField('title')[0]['value']);
     $this->assertSame(ExportableStatus::InSync, $from_second->getStatus());
   }
 

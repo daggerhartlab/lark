@@ -21,6 +21,11 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   keeps because another export still needs them. Exports with no label, such
   as paragraphs, show an excerpt of their text. An export that another export
   still needs can no longer be confirmed (#106).
+- Exports no longer include `_meta.label`, which repeated the entity's label
+  field. For a paragraph it was built from its parent's label, so renaming
+  the parent marked the paragraph's export out of sync. Exports written by
+  earlier versions still import, and the label is ignored when comparing
+  (#117).
 - Exports no longer include values that differ between environments:
   `_meta.entity_id`, `_meta.path`, and `target_id`, `target_revision_id` and
   `pid` in reference fields' `original_values`. Exports written by earlier
@@ -30,6 +35,8 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - `ExportArray::entityId()` and `ExportArray::setEntityId()`; exports no longer
   record the entity ID (#104).
+- `ExportArray::label()` and `ExportArray::setLabel()`; exports no longer
+  record the entity's label outside its values (#117).
 
 ### Fixed
 
