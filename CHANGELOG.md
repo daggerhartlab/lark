@@ -7,6 +7,8 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-01
+
 ### Added
 
 - `DeferredReferenceHandlerInterface`, for field type handlers that resolve a
@@ -316,7 +318,8 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 Initial release with YAML export and import.
 
-[Unreleased]: https://github.com/daggerhartlab/lark/compare/2.2.1...HEAD
+[Unreleased]: https://github.com/daggerhartlab/lark/compare/2.3.0...HEAD
+[2.3.0]: https://github.com/daggerhartlab/lark/compare/2.2.1...2.3.0
 [2.2.1]: https://github.com/daggerhartlab/lark/compare/2.2.0...2.2.1
 [2.2.0]: https://github.com/daggerhartlab/lark/compare/2.1.5...2.2.0
 [2.1.5]: https://github.com/daggerhartlab/lark/compare/2.1.4...2.1.5
