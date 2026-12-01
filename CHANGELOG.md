@@ -35,7 +35,8 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   (`route:<nolink>`) with its target kept in the link's options, and resolves
   when its entity is imported after the target exists. Sites holding
   `entity:<type>/<uuid>` links from earlier imports are fixed by running the
-  import again (#113).
+  import again. Saving the edit form of an entity holding such a link discards
+  the kept target; see "Links to other content" in the README (#113).
 - Changing a reference property such as an image's alt text or a file's
   description now marks the export out of sync (#104).
 - An export written on another environment, with a different source path, no

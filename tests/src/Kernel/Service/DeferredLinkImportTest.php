@@ -317,6 +317,37 @@ class DeferredLinkImportTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a menu link resolved after its first save renders as a link.
+   */
+  public function testResolvedMenuLinkRendersInItsMenu(): void {
+    $target = $this->createPage(self::UUID_SECOND, 'Target');
+    $link = MenuLinkContent::create([
+      'uuid' => self::UUID_FIRST,
+      'title' => 'Menu item',
+      'menu_name' => 'test-menu',
+      'link' => ['uri' => 'entity:node/' . $target->id()],
+    ]);
+    $link->save();
+    $this->container->get(ExporterInterface::class)->exportEntities('a_source', [$link, $target], FALSE);
+    $link->delete();
+    $target->delete();
+
+    // The menu link is named first, so it is saved before its target.
+    $this->importer()->importSourceExports('a_source', [self::UUID_FIRST, self::UUID_SECOND], FALSE);
+
+    $target = $this->loadPage(self::UUID_SECOND);
+    $link = $this->container->get('entity.repository')->loadEntityByUuid('menu_link_content', self::UUID_FIRST);
+    $this->assertInstanceOf(MenuLinkContent::class, $link);
+    $this->assertSame('/node/' . $target->id(), $link->getUrlObject()->toString());
+
+    $menu_tree = $this->container->get('menu.link_tree');
+    $build = $menu_tree->build($menu_tree->load('test-menu', new MenuTreeParameters()));
+    $markup = (string) $this->container->get('renderer')->renderInIsolation($build);
+    $this->assertStringContainsString('href="/node/' . $target->id() . '"', $markup);
+    $this->assertStringContainsString('Menu item', $markup);
+  }
+
+  /**
    * Tests that importing a set of exports resolves links among them.
    */
   public function testImportingListOfExportsResolvesLinksAmongThem(): void {

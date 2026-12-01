@@ -71,6 +71,26 @@ drush lark:import-source <source id>
 drush lark:import-entity <source id> <uuid>
 ```
 
+### Links to other content
+
+A link field or menu link that points to another entity (`entity:node/5`,
+`/node/5`) is exported with that entity's UUID. The linked entity is not
+exported with it: export it too if the importing site needs it.
+
+On import, links are matched to the importing site's entities once every
+entity of the run has been imported, so the order of the exports doesn't
+matter. `drush lark:import-all-entities` also resolves links between sources.
+
+A link whose target doesn't exist on the importing site is imported as plain
+text (`<nolink>`), and a warning names the entity, the field and the missing
+target. Import the entity holding the link again once the target exists, and
+the link is restored.
+
+Until then, the target is kept in the link's options. Saving the entity's edit
+form discards it, as Drupal's link widget doesn't keep link options. Importing
+the entity again still restores the link, but exporting it from that site
+after such an edit exports a link to nothing.
+
 ## User Interface
 
 * `/admin/lark/source` - List of all sources. View a source to see its export contents.

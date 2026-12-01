@@ -34,6 +34,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * placeholder is resolved at the end of the import run if the target has been
  * imported by then, or by a later import of the entity holding the link. It
  * exports as the portable URI it was imported from.
+ *
+ * Core's link widget doesn't keep link options, so saving the edit form of an
+ * entity holding a placeholder leaves a plain '<nolink>' link. Its export on
+ * another site still holds the target.
  */
 #[LarkFieldTypeHandler(
   id: 'link_handler',
