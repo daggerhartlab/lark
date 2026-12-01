@@ -86,9 +86,38 @@ class ExportFileManager {
    */
   public function removeExportWithDependencies(string $directory, string $uuid): int {
     $removed = 0;
-    $collection = $this->discoverExports($directory);
+    foreach ($this->getRemovalSet($this->discoverExports($directory), $uuid) as $export) {
+      \unlink($export->path());
+      $removed += 1;
+
+      if ($export->isFile() && $export->fileAssetIsExported(\dirname($export->path()))) {
+        \unlink(\dirname($export->path()) . DIRECTORY_SEPARATOR . $export->fileAssetFilename());
+        $removed += 1;
+      }
+    }
+
+    return $removed;
+  }
+
+  /**
+   * Gets the exports that removing an export would remove.
+   *
+   * An export is removed with the dependencies only it needs. Dependencies
+   * that an export outside the set still needs are kept, along with their own
+   * dependencies. If the export itself is still needed, nothing is removed.
+   *
+   * @param \Drupal\lark\Model\ExportCollection $collection
+   *   Every export in the source.
+   * @param string $uuid
+   *   The UUID of the export to remove.
+   *
+   * @return \Drupal\lark\Model\ExportCollection
+   *   The exports that would be removed. Empty when the export is unknown or
+   *   still needed by another export.
+   */
+  public function getRemovalSet(ExportCollection $collection, string $uuid): ExportCollection {
     if (!$collection->has($uuid)) {
-      return $removed;
+      return new ExportCollection();
     }
 
     $removal_candidates = $collection->getWithDependencies($uuid);
@@ -106,21 +135,24 @@ class ExportFileManager {
 
     // If the item we want to remove is not in the "safe" array, we can't remove
     // it, and don't want to remove its dependencies either.
-    if (!$removal_safe->has($uuid)) {
-      return $removed;
-    }
+    return $removal_safe->has($uuid) ? $removal_safe : new ExportCollection();
+  }
 
-    foreach ($removal_safe as $export) {
-      \unlink($export->path());
-      $removed += 1;
-
-      if ($export->isFile() && $export->fileAssetIsExported(\dirname($export->path()))) {
-        \unlink(\dirname($export->path()) . DIRECTORY_SEPARATOR . $export->fileAssetFilename());
-        $removed += 1;
-      }
-    }
-
-    return $removed;
+  /**
+   * Finds the exports that depend on an export, directly or not.
+   *
+   * An export lists the dependencies of its dependencies as its own.
+   *
+   * @param \Drupal\lark\Model\ExportCollection $collection
+   *   The exports to search.
+   * @param string $uuid
+   *   The UUID of the export depended on.
+   *
+   * @return \Drupal\lark\Model\ExportCollection
+   *   The exports that list it as a dependency.
+   */
+  public function findExportsDependingOn(ExportCollection $collection, string $uuid): ExportCollection {
+    return $collection->filter(fn (ExportArray $export) => $export->uuid() !== $uuid && $export->hasDependency($uuid));
   }
 
   /**

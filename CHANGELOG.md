@@ -15,6 +15,12 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- The prune confirmation shows what a prune will do: the exports it removes,
+  as a tree under the export being pruned, with each dependency named by the
+  field and position that refers to it, and separately the dependencies it
+  keeps because another export still needs them. Exports with no label, such
+  as paragraphs, show an excerpt of their text. An export that another export
+  still needs can no longer be confirmed (#106).
 - Exports no longer include values that differ between environments:
   `_meta.entity_id`, `_meta.path`, and `target_id`, `target_revision_id` and
   `pid` in reference fields' `original_values`. Exports written by earlier
@@ -37,6 +43,8 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   `entity:<type>/<uuid>` links from earlier imports are fixed by running the
   import again. Saving the edit form of an entity holding such a link discards
   the kept target; see "Links to other content" in the README (#113).
+- The prune confirmation's warning about links that will stop resolving only
+  counts exports that are removed, not dependencies that are kept (#106).
 - `ExportableFactory` no longer answers a lookup with an exportable built for
   another source, for another kind of lookup, or with another call's meta
   option overrides. Exportables it returns are no longer shared between

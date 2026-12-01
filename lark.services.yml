@@ -84,6 +84,10 @@ services:
     class: Drupal\lark\Service\Render\ExportablesTableBuilder
     autowire: true
 
+  Drupal\lark\Service\Render\PrunePreviewBuilder:
+    class: Drupal\lark\Service\Render\PrunePreviewBuilder
+    autowire: true
+
   Drupal\lark\Service\Render\SourceRootsViewBuilder:
     class: Drupal\lark\Service\Render\SourceRootsViewBuilder
     autowire: true
