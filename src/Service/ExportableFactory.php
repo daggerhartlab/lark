@@ -66,7 +66,10 @@ class ExportableFactory implements ExportableFactoryInterface {
    * {@inheritdoc}
    */
   public function createFromEntity(ContentEntityInterface $entity): ExportableInterface {
-    return $this->prepareExportable($this->newExportable($entity));
+    // Always built from the object given, so changes made to it since an
+    // earlier lookup are exported.
+    $this->exportableCache[$entity->uuid()] = new Exportable($entity);
+    return $this->prepareExportable(clone $this->exportableCache[$entity->uuid()]);
   }
 
   /**
@@ -141,8 +144,9 @@ class ExportableFactory implements ExportableFactoryInterface {
   protected function newExportable(ContentEntityInterface $entity): Exportable {
     $uuid = $entity->uuid();
 
-    // Saving an entity replaces the object its storage returns, so a different
-    // object means the kept exportable may be out of date.
+    // Callers pass entities as loaded from storage. Saving an entity replaces
+    // the object its storage returns, so a different object means the kept
+    // exportable may be out of date.
     if (!isset($this->exportableCache[$uuid]) || $this->exportableCache[$uuid]->entity() !== $entity) {
       $this->exportableCache[$uuid] = new Exportable($entity);
     }

@@ -285,6 +285,22 @@ class ExportableFactoryTest extends KernelTestBase {
   }
 
   /**
+   * Tests that an entity object saved after a lookup is exported as saved.
+   */
+  public function testSameObjectIsExportedAsItIsNow(): void {
+    $node = Node::load($this->createNode('Before')->id());
+    $this->assertSame('Before', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+
+    // The same object, saved and not reloaded.
+    $node->setTitle('Saved')->save();
+    $this->assertSame('Saved', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+
+    // And changed again without saving.
+    $node->setTitle('Unsaved');
+    $this->assertSame('Unsaved', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+  }
+
+  /**
    * Tests that an export written after a lookup changes the status.
    */
   public function testStatusFollowsExports(): void {
