@@ -1,8 +1,8 @@
 lark.base:
-  parent: system.admin_content
-  route_name: entity.lark_source.collection
+  parent: system.admin_config
+  route_name: lark.base
   title: 'Lark'
-  description: 'List of sources to extend site functionality.'
+  description: 'Export and import content.'
 
 entity.lark_source.collection:
   parent: lark.base

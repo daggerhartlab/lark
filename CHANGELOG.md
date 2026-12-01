@@ -15,6 +15,12 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Lark's administration pages moved from `/admin/lark` to
+  `/admin/config/lark`, and its menu links from Content to Configuration.
+  Lark Transaction's pages moved from
+  `/admin/config/development/lark/transactions` to
+  `/admin/config/lark/transactions`. Route names are unchanged. The earlier
+  paths are not redirected (#111).
 - The prune confirmation shows what a prune will do: the exports it removes,
   as a tree under the export being pruned, with each dependency named by the
   field and position that refers to it, and separately the dependencies it

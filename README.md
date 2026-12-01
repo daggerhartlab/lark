@@ -10,7 +10,7 @@ their dependencies from one Drupal site to another.
 
 ## Setup
 
-Visit the Lark Sources page (`/admin/lark/source`), and create a new Source for
+Visit the Lark Sources page (`/admin/config/lark/source`), and create a new Source for
 where you will export your content. Ideally, this directory should be outside
 the document root of the Drupal site.
 
@@ -52,7 +52,7 @@ the "asset import file exists" setting is `Replace` (the default).
 ## Importing Entities
 
 Exported entities can be imported using the Source's UI, located at
-`/admin/lark/source/<source id>`. This page will list all  exports available
+`/admin/config/lark/source/<source id>`. This page will list all  exports available
 within the source along with their export status.
 
 If the entity already exists on the site, the entity can be re-imported by
@@ -93,6 +93,6 @@ after such an edit exports a link to nothing.
 
 ## User Interface
 
-* `/admin/lark/source` - List of all sources. View a source to see its export contents.
+* `/admin/config/lark/source` - List of all sources. View a source to see its export contents.
 * `/lark/export/node/{node}` - Export a single node entity.
 * `/lark/export/media/{media}` - Export a single media entity.

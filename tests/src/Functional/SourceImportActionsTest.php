@@ -67,7 +67,7 @@ class SourceImportActionsTest extends BrowserTestBase {
    * Tests the source page's Import All button.
    */
   public function testImportAllLink(): void {
-    $this->drupalGet('/admin/lark/source/test_source');
+    $this->drupalGet('/admin/config/lark/source/test_source');
     $this->clickLink('Import All');
     $this->assertSession()->statusCodeEquals(200);
     $this->assertNodeImported();
@@ -77,8 +77,8 @@ class SourceImportActionsTest extends BrowserTestBase {
    * Tests the Import operation for one export.
    */
   public function testImportOperationLink(): void {
-    $this->drupalGet('/admin/lark/source/test_source');
-    $link = $this->assertSession()->elementExists('xpath', '//a[contains(@href, "/admin/lark/action/import-source-entity/test_source/' . $this->uuid . '")]');
+    $this->drupalGet('/admin/config/lark/source/test_source');
+    $link = $this->assertSession()->elementExists('xpath', '//a[contains(@href, "/admin/config/lark/action/import-source-entity/test_source/' . $this->uuid . '")]');
     $this->drupalGet($this->getAbsoluteUrl($link->getAttribute('href')));
     $this->assertSession()->statusCodeEquals(200);
     $this->assertNodeImported();
@@ -88,9 +88,9 @@ class SourceImportActionsTest extends BrowserTestBase {
    * Tests that the import actions only run from the source page's links.
    */
   public function testImportActionsRequireLinkToken(): void {
-    $this->drupalGet('/admin/lark/action/import-source/test_source');
+    $this->drupalGet('/admin/config/lark/action/import-source/test_source');
     $this->assertSession()->statusCodeEquals(403);
-    $this->drupalGet('/admin/lark/action/import-source-entity/test_source/' . $this->uuid);
+    $this->drupalGet('/admin/config/lark/action/import-source-entity/test_source/' . $this->uuid);
     $this->assertSession()->statusCodeEquals(403);
     $this->assertNull($this->loadImportedNode());
   }

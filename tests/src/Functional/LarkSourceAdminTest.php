@@ -42,7 +42,7 @@ class LarkSourceAdminTest extends BrowserTestBase {
    * Tests that the source list page loads.
    */
   public function testSourceListPageLoads(): void {
-    $this->drupalGet('/admin/lark/source');
+    $this->drupalGet('/admin/config/lark/source');
     $this->assertSession()->statusCodeEquals(200);
   }
 
@@ -50,7 +50,7 @@ class LarkSourceAdminTest extends BrowserTestBase {
    * Tests that a source created via the add form appears in the list.
    */
   public function testCreateSourceViaUi(): void {
-    $this->drupalGet('/admin/lark/source/add');
+    $this->drupalGet('/admin/config/lark/source/add');
     $this->assertSession()->statusCodeEquals(200);
 
     $this->submitForm([
@@ -61,7 +61,7 @@ class LarkSourceAdminTest extends BrowserTestBase {
 
     $this->assertSession()->pageTextContains('Test Source');
     // The source should now appear in the list.
-    $this->drupalGet('/admin/lark/source');
+    $this->drupalGet('/admin/config/lark/source');
     $this->assertSession()->pageTextContains('Test Source');
   }
 
@@ -72,7 +72,7 @@ class LarkSourceAdminTest extends BrowserTestBase {
     $this->drupalLogout();
     $anonymous = $this->drupalCreateUser([]);
     $this->drupalLogin($anonymous);
-    $this->drupalGet('/admin/lark/source');
+    $this->drupalGet('/admin/config/lark/source');
     $this->assertSession()->statusCodeEquals(403);
   }
 

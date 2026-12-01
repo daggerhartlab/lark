@@ -36,11 +36,11 @@ use Drupal\lark\Form\LarkSourceForm;
     ],
   ],
   links: [
-    'canonical' => '/admin/lark/source/{lark_source}',
-    'collection' => '/admin/lark/source',
-    'add-form' => '/admin/lark/source/add',
-    'edit-form' => '/admin/lark/source/{lark_source}/edit',
-    'delete-form' => '/admin/lark/source/{lark_source}/delete',
+    'canonical' => '/admin/config/lark/source/{lark_source}',
+    'collection' => '/admin/config/lark/source',
+    'add-form' => '/admin/config/lark/source/add',
+    'edit-form' => '/admin/config/lark/source/{lark_source}/edit',
+    'delete-form' => '/admin/config/lark/source/{lark_source}/delete',
   ],
   admin_permission: 'lark administer configuration',
   label_count: [

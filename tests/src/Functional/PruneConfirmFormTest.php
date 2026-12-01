@@ -75,7 +75,7 @@ class PruneConfirmFormTest extends BrowserTestBase {
    * Tests pruning an export that shares a dependency with another export.
    */
   public function testRemovedAndKeptAreListedThenPruned(): void {
-    $this->drupalGet('/admin/lark/source/test_source/prune/uuid-root/confirm');
+    $this->drupalGet('/admin/config/lark/source/test_source/prune/uuid-root/confirm');
     $assert = $this->assertSession();
     $assert->statusCodeEquals(200);
     $assert->pageTextContains('Are you sure you want to delete "Root page" and its dependencies');
@@ -110,7 +110,7 @@ class PruneConfirmFormTest extends BrowserTestBase {
    * Tests that an export another export needs can't be confirmed.
    */
   public function testNeededExportCannotBePruned(): void {
-    $this->drupalGet('/admin/lark/source/test_source/prune/uuid-shared/confirm');
+    $this->drupalGet('/admin/config/lark/source/test_source/prune/uuid-shared/confirm');
     $assert = $this->assertSession();
     $assert->statusCodeEquals(200);
 
@@ -133,7 +133,7 @@ class PruneConfirmFormTest extends BrowserTestBase {
    * Tests pruning the whole source.
    */
   public function testPruneAllListsEveryExportUnderItsRoot(): void {
-    $this->drupalGet('/admin/lark/source/test_source/prune/all/confirm');
+    $this->drupalGet('/admin/config/lark/source/test_source/prune/all/confirm');
     $assert = $this->assertSession();
     $assert->statusCodeEquals(200);
 
