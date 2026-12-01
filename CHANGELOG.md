@@ -37,6 +37,11 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   `entity:<type>/<uuid>` links from earlier imports are fixed by running the
   import again. Saving the edit form of an entity holding such a link discards
   the kept target; see "Links to other content" in the README (#113).
+- `ExportableFactory` no longer answers a lookup with an exportable built for
+  another source, for another kind of lookup, or with another call's meta
+  option overrides. Exportables it returns are no longer shared between
+  callers, and reflect entities saved and exports written earlier in the same
+  request (#98).
 - Changing a reference property such as an image's alt text or a file's
   description now marks the export out of sync (#104).
 - An export written on another environment, with a different source path, no

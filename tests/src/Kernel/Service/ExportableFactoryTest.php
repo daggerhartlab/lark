@@ -6,6 +6,7 @@ namespace Drupal\Tests\lark\Kernel\Service;
 
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\file\Entity\File;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\lark\Entity\LarkSource;
 use Drupal\lark\Exception\LarkEntityNotFoundException;
@@ -32,7 +33,7 @@ class ExportableFactoryTest extends KernelTestBase {
    * {@inheritdoc}
    */
   protected static $modules = [
-    'lark', 'node', 'user', 'system', 'field', 'text', 'filter',
+    'lark', 'node', 'user', 'system', 'field', 'text', 'filter', 'file',
   ];
 
   /**
@@ -57,6 +58,8 @@ class ExportableFactoryTest extends KernelTestBase {
     $this->installEntitySchema('node');
     $this->installEntitySchema('user');
     $this->installEntitySchema('lark_source');
+    $this->installEntitySchema('file');
+    $this->installSchema('file', ['file_usage']);
     $this->installSchema('node', ['node_access']);
     $this->installConfig(['node', 'filter', 'lark']);
     NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
@@ -170,6 +173,146 @@ class ExportableFactoryTest extends KernelTestBase {
 
     $this->expectException(LarkEntityNotFoundException::class);
     $this->factory()->createFromUuid($node->uuid());
+  }
+
+  /**
+   * Tests that the same UUID in two sources gives each source's exportable.
+   */
+  public function testSameUuidInTwoSources(): void {
+    $this->createSource('second');
+    $node = $this->createNode('First title');
+    $this->export('first', $node);
+    $node->setTitle('Second title')->save();
+    $this->export('second', $node);
+
+    $from_first = $this->factory()->createFromSourceWithDependencies('first', $node->uuid())[$node->uuid()];
+    $from_second = $this->factory()->createFromSourceWithDependencies('second', $node->uuid())[$node->uuid()];
+
+    $this->assertSame('first', $from_first->getSource()->id());
+    $this->assertSame('First title', $from_first->getSourceExportArray()->label());
+    $this->assertSame(ExportableStatus::OutOfSync, $from_first->getStatus());
+    $this->assertSame('second', $from_second->getSource()->id());
+    $this->assertSame('Second title', $from_second->getSourceExportArray()->label());
+    $this->assertSame(ExportableStatus::InSync, $from_second->getStatus());
+  }
+
+  /**
+   * Tests that a source lookup is not answered by an earlier entity lookup.
+   */
+  public function testSourceLookupAfterEntityLookup(): void {
+    $this->createSource('second');
+    $node = $this->createNode('First title');
+    $this->export('first', $node);
+    $node->setTitle('Second title')->save();
+    $this->export('second', $node);
+
+    $from_entity = $this->factory()->createFromEntityWithDependencies('node', (int) $node->id())[$node->uuid()];
+    $from_second = $this->factory()->createFromSourceWithDependencies('second', $node->uuid())[$node->uuid()];
+    $by_uuid = $this->factory()->createFromUuid($node->uuid());
+
+    // The entity is matched to the first source holding it.
+    $this->assertSame('first', $from_entity->getSource()->id());
+    $this->assertSame('second', $from_second->getSource()->id());
+    $this->assertSame(ExportableStatus::InSync, $from_second->getStatus());
+    $this->assertSame('first', $by_uuid->getSource()->id());
+  }
+
+  /**
+   * Tests that an entity lookup is not answered by an earlier source lookup.
+   */
+  public function testEntityLookupAfterSourceLookup(): void {
+    $this->createSource('second');
+    $node = $this->createNode('First title');
+    $this->export('first', $node);
+    $node->setTitle('Second title')->save();
+    $this->export('second', $node);
+
+    $this->factory()->createFromSourceWithDependencies('second', $node->uuid());
+    $from_entity = $this->factory()->createFromEntityWithDependencies('node', (int) $node->id())[$node->uuid()];
+
+    $this->assertSame('first', $from_entity->getSource()->id());
+    $this->assertSame(ExportableStatus::OutOfSync, $from_entity->getStatus());
+  }
+
+  /**
+   * Tests that meta option overrides stay with the lookup they were given to.
+   */
+  public function testOverridesDoNotReachLaterLookups(): void {
+    file_put_contents('public://factory.txt', 'contents');
+    $file = File::create(['uri' => 'public://factory.txt']);
+    $file->setPermanent();
+    $file->save();
+    $overrides = [$file->uuid() => ['file_assets' => ['should_export' => TRUE]]];
+
+    $overridden = $this->factory()->createFromEntityWithDependencies('file', (int) $file->id(), NULL, $overrides)[$file->uuid()];
+    $plain = $this->factory()->createFromEntityWithDependencies('file', (int) $file->id())[$file->uuid()];
+    $single = $this->factory()->createFromEntity($file);
+
+    $this->assertSame(['should_export' => TRUE], $overridden->getOption('file_assets'));
+    $this->assertFalse($plain->hasOption('file_assets'));
+    $this->assertFalse($single->hasOption('file_assets'));
+  }
+
+  /**
+   * Tests that changing a returned exportable doesn't change later ones.
+   */
+  public function testReturnedExportablesAreIndependent(): void {
+    $node = $this->createNode('Independent');
+
+    $first = $this->factory()->createFromEntity($node);
+    $first->setOption('anything', ['changed' => TRUE]);
+    $first->setDependencies(['not-a-real-uuid' => 'node']);
+    $second = $this->factory()->createFromEntity($node);
+    $by_uuid = $this->factory()->createFromUuid($node->uuid());
+
+    $this->assertNotSame($first, $second);
+    $this->assertFalse($second->hasOption('anything'));
+    $this->assertSame([], $second->getDependencies());
+    $this->assertFalse($by_uuid->hasOption('anything'));
+  }
+
+  /**
+   * Tests that an entity saved after a lookup is exported as saved.
+   */
+  public function testSavedChangesAreSeen(): void {
+    $node = $this->createNode('Before');
+    $this->assertSame('Before', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+
+    $node->setTitle('After')->save();
+    $node = Node::load($node->id());
+
+    $this->assertSame('After', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+  }
+
+  /**
+   * Tests that an entity object saved after a lookup is exported as saved.
+   */
+  public function testSameObjectIsExportedAsItIsNow(): void {
+    $node = Node::load($this->createNode('Before')->id());
+    $this->assertSame('Before', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+
+    // The same object, saved and not reloaded.
+    $node->setTitle('Saved')->save();
+    $this->assertSame('Saved', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+
+    // And changed again without saving.
+    $node->setTitle('Unsaved');
+    $this->assertSame('Unsaved', $this->factory()->createFromEntity($node)->toArray()['default']['title'][0]['value']);
+  }
+
+  /**
+   * Tests that an export written after a lookup changes the status.
+   */
+  public function testStatusFollowsExports(): void {
+    $node = Node::load($this->createNode('Status')->id());
+    $factory = $this->factory();
+    $this->assertSame(ExportableStatus::NotExported, $factory->createFromEntity($node)->getStatus());
+
+    $this->container->get(ExporterInterface::class)->exportEntity('first', 'node', (int) $node->id(), FALSE);
+
+    $this->assertSame($factory, $this->container->get(ExportableFactoryInterface::class));
+    $this->assertSame(ExportableStatus::InSync, $factory->createFromEntity($node)->getStatus());
+    $this->assertSame(ExportableStatus::InSync, $factory->createFromUuid($node->uuid())->getStatus());
   }
 
   /**

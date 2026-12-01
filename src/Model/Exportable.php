@@ -52,6 +52,14 @@ class Exportable implements ExportableInterface {
   }
 
   /**
+   * Gives a clone its own export arrays; the entity stays shared.
+   */
+  public function __clone(): void {
+    $this->entityExportArray = clone $this->entityExportArray;
+    $this->sourceExportArray = clone $this->sourceExportArray;
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function entity(): ContentEntityInterface {
