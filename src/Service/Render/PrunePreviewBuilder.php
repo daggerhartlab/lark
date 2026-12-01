@@ -424,17 +424,14 @@ class PrunePreviewBuilder {
    *   The export.
    *
    * @return string
-   *   The line.
+   *   The line, as plain text that is not yet escaped.
    */
   public function nameWithUuid(ExportArray $export): string {
+    // Plain text with nothing to translate; it is escaped when rendered.
     $label = $this->describe($export);
     return $label === ''
-      ? (string) $this->t('@type (@uuid)', ['@type' => $export->entityTypeId(), '@uuid' => $export->uuid()])
-      : (string) $this->t('@type: @label (@uuid)', [
-        '@type' => $export->entityTypeId(),
-        '@label' => $label,
-        '@uuid' => $export->uuid(),
-      ]);
+      ? $export->entityTypeId() . ' (' . $export->uuid() . ')'
+      : $export->entityTypeId() . ': ' . $label . ' (' . $export->uuid() . ')';
   }
 
   /**

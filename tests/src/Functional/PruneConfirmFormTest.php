@@ -52,7 +52,8 @@ class PruneConfirmFormTest extends BrowserTestBase {
     $this->writeExport('uuid-root', 'Root page', ['uuid-own' => 'node', 'uuid-shared' => 'node']);
     $this->writeExport('uuid-own', 'Own page');
     $this->writeExport('uuid-shared', 'Shared page');
-    $this->writeExport('uuid-other', 'Other page', ['uuid-shared' => 'node']);
+    // A title with characters that must be escaped once, not twice.
+    $this->writeExport('uuid-other', "Other & another's page", ['uuid-shared' => 'node']);
 
     $this->drupalLogin($this->drupalCreateUser([
       'lark administer configuration',
@@ -92,7 +93,7 @@ class PruneConfirmFormTest extends BrowserTestBase {
     $this->assertStringContainsString('Kept, still needed by another export (1 export)', $kept->getText());
     $this->assertStringContainsString('Shared page', $kept->getText());
     $this->assertStringContainsString('Blocked from pruning. Needed by', $kept->getText());
-    $this->assertStringContainsString('node: Other page (uuid-other)', $kept->getText());
+    $this->assertStringContainsString("node: Other & another's page (uuid-other)", $kept->getText());
 
     $assert->pageTextContains("The files are deleted from the source's directory, and this can't be undone. Content on this site is not changed.");
     $assert->buttonNotExists('Confirm');
@@ -117,7 +118,9 @@ class PruneConfirmFormTest extends BrowserTestBase {
     $assert->pageTextNotContains('Are you sure');
     $assert->pageTextContains("This export can't be removed, because these exports still need it:");
     $assert->pageTextContains('node: Root page (uuid-root)');
-    $assert->pageTextContains('node: Other page (uuid-other)');
+    $assert->pageTextContains("node: Other & another's page (uuid-other)");
+    $assert->responseNotContains('&amp;amp;');
+    $assert->responseNotContains('&amp;#039;');
     $assert->elementNotExists('css', '.lark-prune-removed');
     $assert->elementExists('css', '.lark-prune-kept');
     $assert->elementNotExists('css', '#edit-submit');
@@ -135,7 +138,7 @@ class PruneConfirmFormTest extends BrowserTestBase {
     $assert->statusCodeEquals(200);
 
     $removed = $assert->elementExists('css', '.lark-prune-removed');
-    foreach (['Root page', 'Own page', 'Other page', 'Shared page', 'Shared page (also listed above)'] as $text) {
+    foreach (['Root page', 'Own page', "Other & another's page", 'Shared page', 'Shared page (also listed above)'] as $text) {
       $this->assertStringContainsString($text, $removed->getText());
     }
     $assert->elementNotExists('css', '.lark-prune-kept');
