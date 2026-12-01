@@ -5,6 +5,7 @@ namespace Drupal\Tests\lark\Kernel\FieldTypeHandler;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\lark\Model\ExportArray;
 use Drupal\lark\Plugin\Lark\FieldTypeHandler\LinkHandler;
+use Drupal\lark\Service\DeferredReferenceCollector;
 use Drupal\lark\Service\FieldTypeHandlerManagerInterface;
 use Drupal\lark\Service\Utility\EntityUtility;
 use Drupal\menu_link_content\Entity\MenuLinkContent;
@@ -261,31 +262,110 @@ class LinkHandlerTest extends KernelTestBase {
   }
 
   /**
-   * Tests that import keeps the UUID URI when the target is missing.
+   * Tests that a link with a missing target imports as a placeholder.
    */
-  public function testImportWithMissingTargetDoesNotThrow(): void {
+  public function testImportWithMissingTargetSavesPlaceholder(): void {
     /** @var \Drupal\lark\Service\FieldTypeHandlerManagerInterface $manager */
     $manager = $this->container->get(FieldTypeHandlerManagerInterface::class);
 
     $link = $this->createLink('internal:/');
+    $missing_uuid = '11111111-2222-3333-4444-555555555555';
 
     $values = [[
-      'uri' => 'entity:node/11111111-2222-3333-4444-555555555555',
-      'target_uuid' => '11111111-2222-3333-4444-555555555555',
+      'uri' => 'internal:/node/' . $missing_uuid,
+      'target_uuid' => $missing_uuid,
       'target_entity_type' => 'node',
-      'title' => '',
-      'options' => [],
+      'title' => 'Kept',
+      'options' => ['attributes' => ['class' => ['button']]],
     ],
     ];
 
     $result = $manager->alterImportValues($values, $link->get('link'));
 
+    $this->assertSame(LinkHandler::PLACEHOLDER_URI, $result[0]['uri']);
+    $this->assertSame('Kept', $result[0]['title']);
+    $this->assertSame(['class' => ['button']], $result[0]['options']['attributes']);
     $this->assertSame(
-      'entity:node/11111111-2222-3333-4444-555555555555',
-      $result[0]['uri'],
-      'An unresolved target leaves the portable URI in place rather than throwing.'
+      ['entity_type' => 'node', 'uuid' => $missing_uuid, 'scheme' => 'internal'],
+      $result[0]['options'][LinkHandler::DEFERRED_TARGET_OPTION],
     );
     $this->assertArrayNotHasKey('target_uuid', $result[0]);
+    $this->assertArrayNotHasKey('target_entity_type', $result[0]);
+
+    // The field is recorded for the importer to resolve when its run ends.
+    $this->assertSame(
+      ['menu_link_content' => [$link->uuid() => ['link']]],
+      $this->container->get(DeferredReferenceCollector::class)->takeAll(),
+    );
+    $this->assertSame([], $this->container->get(DeferredReferenceCollector::class)->takeAll());
+  }
+
+  /**
+   * Tests that a placeholder is resolved once its target exists.
+   */
+  public function testPlaceholderResolvesOnceTargetExists(): void {
+    $handler = $this->container->get(FieldTypeHandlerManagerInterface::class)->createInstance('link_handler');
+    $this->assertInstanceOf(LinkHandler::class, $handler);
+
+    $target_uuid = '11111111-2222-3333-4444-555555555555';
+    $link = MenuLinkContent::create([
+      'title' => 'A link',
+      'menu_name' => 'test-menu',
+      'link' => [
+        'uri' => LinkHandler::PLACEHOLDER_URI,
+        'options' => [
+          'attributes' => ['class' => ['button']],
+          LinkHandler::DEFERRED_TARGET_OPTION => [
+            'entity_type' => 'node',
+            'uuid' => $target_uuid,
+            'scheme' => 'internal',
+          ],
+        ],
+      ],
+    ]);
+    $link->save();
+
+    // Nothing to resolve yet.
+    $this->assertFalse($handler->resolveDeferredReferences($link->get('link')));
+    $this->assertSame([$target_uuid => 'node'], $handler->getDeferredReferences($link->get('link')));
+    $this->assertSame(LinkHandler::PLACEHOLDER_URI, $link->get('link')->getValue()[0]['uri']);
+
+    $node = Node::create(['type' => 'article', 'title' => 'Target', 'uuid' => $target_uuid]);
+    $node->save();
+
+    $this->assertTrue($handler->resolveDeferredReferences($link->get('link')));
+    $this->assertSame([], $handler->getDeferredReferences($link->get('link')));
+    $this->assertSame('internal:/node/' . $node->id(), $link->get('link')->getValue()[0]['uri']);
+    $this->assertSame(['attributes' => ['class' => ['button']]], $link->get('link')->getValue()[0]['options']);
+  }
+
+  /**
+   * Tests that values already holding a placeholder resolve on import.
+   */
+  public function testImportResolvesValuesHoldingPlaceholder(): void {
+    /** @var \Drupal\lark\Service\FieldTypeHandlerManagerInterface $manager */
+    $manager = $this->container->get(FieldTypeHandlerManagerInterface::class);
+
+    $node = $this->createNode();
+    $link = $this->createLink('internal:/');
+
+    $values = [[
+      'uri' => LinkHandler::PLACEHOLDER_URI,
+      'title' => '',
+      'options' => [
+        LinkHandler::DEFERRED_TARGET_OPTION => [
+          'entity_type' => 'node',
+          'uuid' => $node->uuid(),
+          'scheme' => 'entity',
+        ],
+      ],
+    ],
+    ];
+
+    $result = $manager->alterImportValues($values, $link->get('link'));
+
+    $this->assertSame('entity:node/' . $node->id(), $result[0]['uri']);
+    $this->assertSame([], $result[0]['options']);
   }
 
   /**
@@ -329,7 +409,7 @@ class LinkHandlerTest extends KernelTestBase {
     $missing_uuid = '11111111-2222-3333-4444-555555555555';
 
     // Simulate importing a link whose target is absent: alterImportValue()
-    // strips the annotations and leaves the UUID-form URI in place.
+    // strips the annotations and saves a placeholder holding the target.
     $link = $this->createLink('internal:/');
     $imported = $manager->alterImportValues([[
       'uri' => 'entity:node/' . $missing_uuid,

@@ -7,6 +7,8 @@ namespace Drupal\lark\Service;
 use Drupal\Core\Archiver\ArchiveTar;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\RevisionableInterface;
+use Drupal\Core\Entity\SynchronizableInterface;
 use Drupal\Core\File\FileExists;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Installer\InstallerKernel;
@@ -18,6 +20,7 @@ use Drupal\lark\Exception\LarkImportException;
 use Drupal\lark\Model\ExportArray;
 use Drupal\lark\Entity\LarkSourceInterface;
 use Drupal\lark\Model\ExportCollection;
+use Drupal\lark\Plugin\Lark\DeferredReferenceHandlerInterface;
 use Drupal\lark\Routing\EntityTypeInfo;
 
 /**
@@ -60,6 +63,8 @@ class Importer implements ImporterInterface {
    *   The messenger service.
    * @param \Drupal\lark\Service\LarkSourceManager $sourceManager
    *   The source manager service.
+   * @param \Drupal\lark\Service\DeferredReferenceCollector $deferredReferences
+   *   The fields whose references are resolved when the run ends.
    */
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
@@ -72,6 +77,7 @@ class Importer implements ImporterInterface {
     protected MetaOptionManager $metaOptionManager,
     protected MessengerInterface $messenger,
     protected LarkSourceManager $sourceManager,
+    protected DeferredReferenceCollector $deferredReferences,
   ) {}
 
   /**
@@ -84,8 +90,11 @@ class Importer implements ImporterInterface {
     ]);
 
     foreach ($sources as $source) {
-      $this->importSource($source->id(), $show_messages);
+      $this->importFromSource($source, $show_messages);
     }
+
+    // Once, after the last source, so references between sources resolve.
+    $this->resolveDeferredReferences($show_messages);
   }
 
   /**
@@ -95,10 +104,11 @@ class Importer implements ImporterInterface {
     /** @var \Drupal\lark\Entity\LarkSourceInterface $source */
     $source = $this->sourceManager->load($source_id);
     $this->importFromSource($source, $show_messages);
+    $this->resolveDeferredReferences($show_messages);
   }
 
   /**
-   * Imports every export in a source.
+   * Imports every export in a source, leaving deferred references unresolved.
    *
    * @param \Drupal\lark\Entity\LarkSourceInterface $source
    *   The source, which doesn't need to be saved.
@@ -139,6 +149,7 @@ class Importer implements ImporterInterface {
       $archive = new ArchiveTar($path_to_archive);
       $archive->extract($directory);
       $this->importFromSource($source, $show_messages);
+      $this->resolveDeferredReferences($show_messages);
     }
     catch (\Exception $exception) {
       if ($show_messages) {
@@ -179,6 +190,8 @@ class Importer implements ImporterInterface {
       }
       $this->logger->error($exception->getMessage());
     }
+
+    $this->resolveDeferredReferences($show_messages);
   }
 
   /**
@@ -230,6 +243,8 @@ class Importer implements ImporterInterface {
       }
       $this->logger->error($exception->getMessage());
     }
+
+    $this->resolveDeferredReferences($show_messages);
   }
 
   /**
@@ -388,6 +403,117 @@ class Importer implements ImporterInterface {
       // @todo Validate the entity before saving, once the "modified by another
       //   user" issue is understood.
       $entity->save();
+    }
+  }
+
+  /**
+   * Resolves the references that were deferred during this run.
+   *
+   * An entity can be saved before an entity it softly references, such as the
+   * target of a link. Its field type handler saves a placeholder and records
+   * the field; by now every entity of the run exists, so the placeholders that
+   * can be resolved are, and the rest are reported.
+   *
+   * @param bool $show_messages
+   *   Whether to show messages.
+   */
+  protected function resolveDeferredReferences(bool $show_messages): void {
+    foreach ($this->deferredReferences->takeAll() as $entity_type_id => $hosts) {
+      foreach ($hosts as $uuid => $field_names) {
+        try {
+          $this->resolveDeferredReferencesOnEntity($entity_type_id, (string) $uuid, $field_names, $show_messages);
+        }
+        catch (\Exception $exception) {
+          $message = $this->t('Failed to resolve the references of @entity_type @uuid: @error', [
+            '@entity_type' => $entity_type_id,
+            '@uuid' => $uuid,
+            '@error' => $exception->getMessage(),
+          ]);
+          if ($show_messages) {
+            $this->messenger->addError($message);
+          }
+          $this->logger->error($message);
+        }
+      }
+    }
+  }
+
+  /**
+   * Resolves the deferred references of one entity, and saves it if needed.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $uuid
+   *   The entity's UUID.
+   * @param string[] $field_names
+   *   The fields holding deferred references.
+   * @param bool $show_messages
+   *   Whether to show messages.
+   *
+   * @throws \Drupal\Component\Plugin\Exception\PluginException
+   * @throws \Drupal\Core\Entity\EntityStorageException
+   */
+  protected function resolveDeferredReferencesOnEntity(string $entity_type_id, string $uuid, array $field_names, bool $show_messages): void {
+    $entities = $this->entityTypeManager->getStorage($entity_type_id)->loadByProperties(['uuid' => $uuid]);
+    $entity = reset($entities);
+    if (!$entity instanceof ContentEntityInterface) {
+      return;
+    }
+
+    $changed = FALSE;
+    $unresolved = [];
+    foreach ($field_names as $field_name) {
+      if (!$entity->hasField($field_name)) {
+        continue;
+      }
+
+      // An untranslatable field holds the same values in every translation.
+      $langcodes = $entity->getFieldDefinition($field_name)->isTranslatable()
+        ? array_keys($entity->getTranslationLanguages())
+        : [$entity->getUntranslated()->language()->getId()];
+
+      foreach ($langcodes as $langcode) {
+        $field = $entity->getTranslation($langcode)->get($field_name);
+        foreach ($this->fieldTypeManager->getInstancesByFieldType($field->getFieldDefinition()->getType()) as $handler) {
+          if (!$handler instanceof DeferredReferenceHandlerInterface) {
+            continue;
+          }
+
+          $changed = $handler->resolveDeferredReferences($field) || $changed;
+          foreach ($handler->getDeferredReferences($field) as $target_uuid => $target_entity_type_id) {
+            $unresolved[$field_name][$target_uuid] = $target_entity_type_id;
+          }
+        }
+      }
+    }
+
+    if ($changed) {
+      // Saved in place: a new revision would leave references to this
+      // revision pointing at the placeholder, and a syncing save keeps the
+      // imported changed time.
+      if ($entity instanceof RevisionableInterface) {
+        $entity->setNewRevision(FALSE);
+      }
+      if ($entity instanceof SynchronizableInterface) {
+        $entity->setSyncing(TRUE);
+      }
+      $entity->save();
+    }
+
+    foreach ($unresolved as $field_name => $targets) {
+      foreach ($targets as $target_uuid => $target_entity_type_id) {
+        $message = $this->t('Unresolved reference: no @entity_type with UUID @uuid for field @field on @host_type @host_uuid. It is saved without a destination until that entity is imported.', [
+          '@entity_type' => $target_entity_type_id,
+          '@uuid' => $target_uuid,
+          '@field' => $field_name,
+          '@host_type' => $entity_type_id,
+          '@host_uuid' => $uuid,
+        ]);
+        if ($show_messages) {
+          $this->messenger->addWarning($message);
+        }
+        $this->logger->warning($message);
+      }
     }
   }
 

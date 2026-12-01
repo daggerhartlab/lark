@@ -11,8 +11,10 @@ use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\lark\Attribute\LarkFieldTypeHandler;
+use Drupal\lark\Plugin\Lark\DeferredReferenceHandlerInterface;
 use Drupal\lark\Plugin\Lark\FieldTypeHandlerBase;
 use Drupal\lark\Routing\EntityTypeInfo;
+use Drupal\lark\Service\DeferredReferenceCollector;
 use Drupal\path_alias\AliasManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -26,6 +28,12 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * The target is recorded as a *soft reference*, never a dependency. A node
  * whose link points at a page absent from this environment is still a complete,
  * valid node, so the target must not be dragged into the export set.
+ *
+ * A link imported before its target is saved as a placeholder: a URI that
+ * renders as plain text, with the target kept in the item's options. The
+ * placeholder is resolved at the end of the import run if the target has been
+ * imported by then, or by a later import of the entity holding the link. It
+ * exports as the portable URI it was imported from.
  */
 #[LarkFieldTypeHandler(
   id: 'link_handler',
@@ -33,7 +41,19 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   description: new TranslatableMarkup('Handles link fields.'),
   fieldTypes: ['link'],
 )]
-class LinkHandler extends FieldTypeHandlerBase {
+class LinkHandler extends FieldTypeHandlerBase implements DeferredReferenceHandlerInterface {
+
+  /**
+   * The link option holding the target of a link saved as a placeholder.
+   *
+   * Its value has the keys 'entity_type', 'uuid' and 'scheme'.
+   */
+  public const string DEFERRED_TARGET_OPTION = 'lark_target';
+
+  /**
+   * The URI saved for a link whose target doesn't exist.
+   */
+  public const string PLACEHOLDER_URI = 'route:<nolink>';
 
   public function __construct(
     array $configuration,
@@ -43,6 +63,7 @@ class LinkHandler extends FieldTypeHandlerBase {
     EntityRepositoryInterface $entityRepository,
     LoggerChannelFactoryInterface $loggerFactory,
     protected ?AliasManagerInterface $aliasManager = NULL,
+    protected ?DeferredReferenceCollector $deferredReferences = NULL,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entityTypeManager, $entityRepository, $loggerFactory);
   }
@@ -63,6 +84,7 @@ class LinkHandler extends FieldTypeHandlerBase {
       // resolve, so alias reference recording simply does not happen - the rest
       // of the handler is unaffected.
       $container->has(AliasManagerInterface::class) ? $container->get(AliasManagerInterface::class) : NULL,
+      $container->get(DeferredReferenceCollector::class),
     );
   }
 
@@ -72,6 +94,15 @@ class LinkHandler extends FieldTypeHandlerBase {
   public function alterExportValue(array $values, ContentEntityInterface $entity, FieldItemListInterface $field): array {
     foreach ($values as $delta => $item_value) {
       if (!isset($item_value['uri']) || !is_string($item_value['uri'])) {
+        continue;
+      }
+
+      $deferred = $this->getDeferredTarget($item_value);
+      if ($deferred) {
+        unset($values[$delta]['options'][self::DEFERRED_TARGET_OPTION]);
+        $values[$delta]['uri'] = $this->buildUri($deferred['scheme'], $deferred['entity_type'], $deferred['uuid']);
+        $values[$delta]['target_uuid'] = $deferred['uuid'];
+        $values[$delta]['target_entity_type'] = $deferred['entity_type'];
         continue;
       }
 
@@ -98,13 +129,22 @@ class LinkHandler extends FieldTypeHandlerBase {
    */
   public function alterImportValue(array $values, FieldItemListInterface $field): array {
     foreach ($values as $delta => $item_value) {
-      if (empty($item_value['target_uuid']) || empty($item_value['target_entity_type'])) {
+      // Values already holding a placeholder are resolved like annotated ones.
+      $deferred = is_array($item_value) ? $this->getDeferredTarget($item_value) : NULL;
+      if ($deferred) {
+        $uuid = $deferred['uuid'];
+        $entity_type_id = $deferred['entity_type'];
+        $scheme = $deferred['scheme'];
+        unset($values[$delta]['options'][self::DEFERRED_TARGET_OPTION]);
+      }
+      elseif (!empty($item_value['target_uuid']) && !empty($item_value['target_entity_type'])) {
+        $uuid = $item_value['target_uuid'];
+        $entity_type_id = $item_value['target_entity_type'];
+        $scheme = str_starts_with((string) ($item_value['uri'] ?? ''), 'internal:/') ? 'internal' : 'entity';
+      }
+      else {
         continue;
       }
-
-      $uuid = $item_value['target_uuid'];
-      $entity_type_id = $item_value['target_entity_type'];
-      $scheme = str_starts_with((string) ($item_value['uri'] ?? ''), 'internal:/') ? 'internal' : 'entity';
 
       // These are Lark's own annotations, not link field properties. They must
       // come off before the values reach the field or setting it will raise on
@@ -112,28 +152,93 @@ class LinkHandler extends FieldTypeHandlerBase {
       unset($values[$delta]['target_uuid'], $values[$delta]['target_entity_type']);
 
       $target = $this->entityRepository->loadEntityByUuid($entity_type_id, $uuid);
-      if (!$target) {
-        // Deliberately not an exception. Link targets are soft references, so
-        // an entity whose target has not been imported yet must still import.
-        // The portable URI is left in place; a later import will resolve it
-        // once the target exists.
-        $this->loggerFactory->get('lark')->warning(
-          'Unresolved link target: no @entity_type with UUID @uuid for field @field on @host_type @host_uuid. The link will not resolve until that entity is imported.',
-          [
-            '@entity_type' => $entity_type_id,
-            '@uuid' => $uuid,
-            '@field' => $field->getName(),
-            '@host_type' => $field->getEntity()->getEntityTypeId(),
-            '@host_uuid' => $field->getEntity()->uuid(),
-          ]
-        );
+      if ($target) {
+        $values[$delta]['uri'] = $this->buildUri($scheme, $entity_type_id, (string) $target->id());
         continue;
       }
 
-      $values[$delta]['uri'] = $this->buildUri($scheme, $entity_type_id, (string) $target->id());
+      // Link targets are soft references, so an entity whose target has not
+      // been imported yet must still import, and must still render.
+      $options = $values[$delta]['options'] ?? [];
+      $options = is_array($options) ? $options : [];
+      $options[self::DEFERRED_TARGET_OPTION] = [
+        'entity_type' => $entity_type_id,
+        'uuid' => $uuid,
+        'scheme' => $scheme,
+      ];
+      $values[$delta]['options'] = $options;
+      $values[$delta]['uri'] = self::PLACEHOLDER_URI;
+
+      $host = $field->getEntity();
+      $this->deferredReferences?->add($host->getEntityTypeId(), (string) $host->uuid(), $field->getName());
     }
 
     return $values;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function resolveDeferredReferences(FieldItemListInterface $field): bool {
+    $changed = FALSE;
+    foreach ($field as $item) {
+      $value = $item->getValue();
+      $deferred = $this->getDeferredTarget($value);
+      if (!$deferred) {
+        continue;
+      }
+
+      $target = $this->entityRepository->loadEntityByUuid($deferred['entity_type'], $deferred['uuid']);
+      if (!$target) {
+        continue;
+      }
+
+      unset($value['options'][self::DEFERRED_TARGET_OPTION]);
+      $value['uri'] = $this->buildUri($deferred['scheme'], $deferred['entity_type'], (string) $target->id());
+      $item->setValue($value);
+      $changed = TRUE;
+    }
+
+    return $changed;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getDeferredReferences(FieldItemListInterface $field): array {
+    $references = [];
+    foreach ($field as $item) {
+      $deferred = $this->getDeferredTarget($item->getValue());
+      if ($deferred) {
+        $references[$deferred['uuid']] = $deferred['entity_type'];
+      }
+    }
+
+    return $references;
+  }
+
+  /**
+   * Gets the target of a link item saved as a placeholder.
+   *
+   * @param array $item_value
+   *   The values of one link item.
+   *
+   * @return array|null
+   *   Keys 'entity_type', 'uuid' and 'scheme' ('entity'|'internal'), or NULL
+   *   when the item is not a placeholder.
+   */
+  protected function getDeferredTarget(array $item_value): ?array {
+    $options = $item_value['options'] ?? NULL;
+    $deferred = is_array($options) ? ($options[self::DEFERRED_TARGET_OPTION] ?? NULL) : NULL;
+    if (!is_array($deferred) || empty($deferred['entity_type']) || empty($deferred['uuid'])) {
+      return NULL;
+    }
+
+    return [
+      'entity_type' => (string) $deferred['entity_type'],
+      'uuid' => (string) $deferred['uuid'],
+      'scheme' => ($deferred['scheme'] ?? '') === 'internal' ? 'internal' : 'entity',
+    ];
   }
 
   /**
@@ -144,6 +249,12 @@ class LinkHandler extends FieldTypeHandlerBase {
 
     $references = [];
     foreach ($field as $item) {
+      $deferred = $this->getDeferredTarget($item->getValue());
+      if ($deferred) {
+        $references[$deferred['uuid']] = $deferred['entity_type'];
+        continue;
+      }
+
       $uri = (string) ($item->uri ?? '');
       $parsed = $this->parseUri($uri) ?? $this->parseAliasUri($uri, $langcode);
       if (!$parsed) {
