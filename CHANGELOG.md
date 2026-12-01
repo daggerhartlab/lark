@@ -7,6 +7,12 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- `DeferredReferenceHandlerInterface`, for field type handlers that resolve a
+  reference after the entity holding it is saved, and the
+  `DeferredReferenceCollector` service they record those fields with (#113).
+
 ### Changed
 
 - Exports no longer include values that differ between environments:
@@ -21,6 +27,16 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- A link to an entity imported later in the same run, from the same source or
+  a later one, is now resolved when the run ends. Before, it kept an
+  `entity:<type>/<uuid>` URI that made the page holding it fail to render
+  until the import was run again (#113).
+- A link whose target doesn't exist is imported as plain text
+  (`route:<nolink>`) with its target kept in the link's options, and resolves
+  when its entity is imported after the target exists. Sites holding
+  `entity:<type>/<uuid>` links from earlier imports are fixed by running the
+  import again. Saving the edit form of an entity holding such a link discards
+  the kept target; see "Links to other content" in the README (#113).
 - Changing a reference property such as an image's alt text or a file's
   description now marks the export out of sync (#104).
 - An export written on another environment, with a different source path, no

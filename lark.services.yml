@@ -25,6 +25,9 @@ services:
     class: Drupal\lark\Service\AssetFileManager
     autowire: true
 
+  Drupal\lark\Service\DeferredReferenceCollector:
+    class: Drupal\lark\Service\DeferredReferenceCollector
+
   Drupal\lark\Service\EntityUpdaterInterface:
     class: Drupal\lark\Service\EntityUpdater
     autowire: true
