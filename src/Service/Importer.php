@@ -379,7 +379,10 @@ class Importer implements ImporterInterface {
       return;
     }
 
-    foreach ($collection as $export) {
+    foreach ($collection as $discovered_export) {
+      // Importing changes the export's values. Work on a copy, so the
+      // discovered exports stay as their files are.
+      $export = clone $discovered_export;
       $this->validateExport($export);
       $this->normalizeDefaultLanguage($export);
       // A field type handler can save a new entity before its values are set,

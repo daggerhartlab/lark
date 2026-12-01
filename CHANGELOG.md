@@ -50,6 +50,10 @@ and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   `entity:<type>/<uuid>` links from earlier imports are fixed by running the
   import again. Saving the edit form of an entity holding such a link discards
   the kept target; see "Links to other content" in the README (#113).
+- Importing no longer changes the exports the importer has discovered. A
+  second import in the same request, or anything that read a source through
+  the importer after an import, received values the first import had
+  already processed (#114).
 - The prune confirmation's warning about links that will stop resolving only
   counts exports that are removed, not dependencies that are kept (#106).
 - `ExportableFactory` no longer answers a lookup with an exportable built for
