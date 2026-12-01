@@ -199,6 +199,45 @@ class ExportFileManagerTest extends KernelTestBase {
   }
 
   /**
+   * Tests listing what removing an export would remove, without removing it.
+   */
+  public function testGetRemovalSet(): void {
+    $this->writePruneExports();
+    $collection = $this->manager()->discoverExports($this->exportDir);
+
+    $removal = $this->manager()->getRemovalSet($collection, 'uuid-root');
+
+    $uuids = array_keys($removal->getArrayCopy());
+    sort($uuids);
+    $this->assertSame(['uuid-file', 'uuid-own', 'uuid-root'], $uuids);
+    $this->assertCount(5, glob($this->exportDir . '/*/*.yml'));
+  }
+
+  /**
+   * Tests that nothing would be removed for a needed or unknown export.
+   */
+  public function testGetRemovalSetForNeededAndUnknownExports(): void {
+    $this->writePruneExports();
+    $collection = $this->manager()->discoverExports($this->exportDir);
+
+    $this->assertCount(0, $this->manager()->getRemovalSet($collection, 'uuid-shared'));
+    $this->assertCount(0, $this->manager()->getRemovalSet($collection, 'uuid-missing'));
+  }
+
+  /**
+   * Tests finding the exports that depend on an export.
+   */
+  public function testFindExportsDependingOn(): void {
+    $this->writePruneExports();
+    $collection = $this->manager()->discoverExports($this->exportDir);
+
+    $dependents = array_keys($this->manager()->findExportsDependingOn($collection, 'uuid-shared')->getArrayCopy());
+    sort($dependents);
+    $this->assertSame(['uuid-other', 'uuid-root'], $dependents);
+    $this->assertCount(0, $this->manager()->findExportsDependingOn($collection, 'uuid-root'));
+  }
+
+  /**
    * Writes exports for the prune tests.
    *
    * The root depends on its own node, a file with an exported asset, and a

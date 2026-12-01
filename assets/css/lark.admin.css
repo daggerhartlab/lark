@@ -130,3 +130,22 @@ th.summary-heading {
   margin-top: 0;
   margin-bottom: 0;
 }
+
+/* Prune confirmation. */
+table.lark-prune-table td {
+  vertical-align: top;
+}
+.lark-prune-item__branch {
+  color: #75767b;
+}
+.lark-prune-item__secondary {
+  color: #55565b;
+  font-size: 0.875em;
+}
+.lark-prune-item__branch ~ .lark-prune-item__secondary {
+  padding-inline-start: 1.4em;
+}
+.lark-prune-file code {
+  font-size: 0.8125em;
+  overflow-wrap: anywhere;
+}
