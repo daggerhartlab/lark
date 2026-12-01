@@ -21,18 +21,15 @@ use Drupal\lark\Service\Utility\StatusResolver;
 class ExportableFactory implements ExportableFactoryInterface {
 
   /**
-   * Cache single exportable items keyed by uuid.
+   * Unprepared exportables, keyed by entity UUID.
    *
-   * @var array
+   * Building an exportable from an entity is the expensive step. These are
+   * kept as built and never handed out: every caller gets a clone, prepared
+   * for the source and overrides it asked for.
+   *
+   * @var \Drupal\lark\Model\Exportable[]
    */
   protected array $exportableCache = [];
-
-  /**
-   * Cache for arrays of exportables keyed by root exportabled uuid.
-   *
-   * @var array
-   */
-  protected array $collectionsCache = [];
 
   /**
    * ExportableFactory constructor.
@@ -69,14 +66,7 @@ class ExportableFactory implements ExportableFactoryInterface {
    * {@inheritdoc}
    */
   public function createFromEntity(ContentEntityInterface $entity): ExportableInterface {
-    if (array_key_exists($entity->uuid(), $this->exportableCache)) {
-      return $this->exportableCache[$entity->uuid()];
-    }
-
-    $exportable = new Exportable($entity);
-    $this->prepareExportable($exportable);
-    $this->exportableCache[$entity->uuid()] = $exportable;
-    return $exportable;
+    return $this->prepareExportable($this->newExportable($entity));
   }
 
   /**
@@ -93,26 +83,9 @@ class ExportableFactory implements ExportableFactoryInterface {
       throw new LarkEntityNotFoundException("Entity of type {$entity_type_id} and ID {$entity_id} is not a content entity.");
     }
 
-    // Only return cache if we're not overriding any export options.
-    $has_meta_overrides = !empty($meta_option_overrides);
-    if (array_key_exists($entity->uuid(), $this->collectionsCache) && !$has_meta_overrides && empty($source)) {
-      return $this->collectionsCache[$entity->uuid()];
-    }
-
-    $items = [];
-    $items = $this->entityUtility->getEntityUuidEntityTypePairs($entity, $items);
-    foreach ($items as $item_uuid => $item_entity_type_id) {
-      /** @var \Drupal\Core\Entity\ContentEntityInterface $item_entity */
-      $item_entity = $this->entityRepository->loadEntityByUuid($item_entity_type_id, $item_uuid);
-      $exportable = $this->createFromEntity($item_entity);
-      if ($source || $meta_option_overrides) {
-        $this->prepareExportable($exportable, $source, $meta_option_overrides);
-      }
-      $items[$item_uuid] = $exportable;
-    }
-
-    $this->collectionsCache[$entity->uuid()] = $items;
-    return $items;
+    $exportables = [];
+    $this->addEntityWithDependencies($exportables, $entity, $source, $meta_option_overrides);
+    return $exportables;
   }
 
   /**
@@ -121,35 +94,76 @@ class ExportableFactory implements ExportableFactoryInterface {
   public function createFromEntitiesWithDependencies(array $entities, ?LarkSourceInterface $source = NULL, array $meta_option_overrides = []): array {
     $exportables = [];
     foreach ($entities as $entity) {
-      // Later entities must not displace an already-positioned dependency, so
-      // merge with the union operator rather than array_merge().
-      $exportables += $this->createFromEntityWithDependencies(
-        $entity->getEntityTypeId(),
-        (int) $entity->id(),
-        $source,
-        $meta_option_overrides,
-      );
+      $this->addEntityWithDependencies($exportables, $entity, $source, $meta_option_overrides);
     }
 
     return $exportables;
   }
 
   /**
+   * Adds an entity and its dependencies to a list of exportables.
+   *
+   * Exportables already in the list keep their position and are not built
+   * again, so a dependency shared by several entities is built once.
+   *
+   * @param \Drupal\lark\Model\ExportableInterface[] $exportables
+   *   The list to add to, keyed by UUID, in dependency order.
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   The entity.
+   * @param \Drupal\lark\Entity\LarkSourceInterface|null $source
+   *   The source to prepare the exportables for, if any.
+   * @param array $meta_option_overrides
+   *   Meta option overrides, keyed by UUID.
+   */
+  protected function addEntityWithDependencies(array &$exportables, ContentEntityInterface $entity, ?LarkSourceInterface $source, array $meta_option_overrides): void {
+    $items = [];
+    $items = $this->entityUtility->getEntityUuidEntityTypePairs($entity, $items);
+    foreach ($items as $item_uuid => $item_entity_type_id) {
+      if (isset($exportables[$item_uuid])) {
+        continue;
+      }
+
+      /** @var \Drupal\Core\Entity\ContentEntityInterface $item_entity */
+      $item_entity = $this->entityRepository->loadEntityByUuid($item_entity_type_id, $item_uuid);
+      $exportables[$item_uuid] = $this->prepareExportable($this->newExportable($item_entity), $source, $meta_option_overrides);
+    }
+  }
+
+  /**
+   * Gets a new, unprepared exportable for an entity.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   The entity.
+   *
+   * @return \Drupal\lark\Model\Exportable
+   *   An exportable the caller owns.
+   */
+  protected function newExportable(ContentEntityInterface $entity): Exportable {
+    $uuid = $entity->uuid();
+
+    // Saving an entity replaces the object its storage returns, so a different
+    // object means the kept exportable may be out of date.
+    if (!isset($this->exportableCache[$uuid]) || $this->exportableCache[$uuid]->entity() !== $entity) {
+      $this->exportableCache[$uuid] = new Exportable($entity);
+    }
+
+    return clone $this->exportableCache[$uuid];
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function createFromSource(string $source_id, string $uuid): ?ExportableInterface {
-    $exportables = $this->createFromSourceWithDependencies($source_id, $uuid);
-    return $exportables[$uuid] ?? NULL;
+    /** @var \Drupal\lark\Entity\LarkSourceInterface $source */
+    $source = $this->sourceManager->load($source_id);
+    $collection = $this->importer->discoverSourceExports($source);
+    return $collection->has($uuid) ? $this->createFromExportArray($collection->get($uuid), $source) : NULL;
   }
 
   /**
    * {@inheritdoc}
    */
   public function createFromSourceWithDependencies(string $source_id, string $root_uuid): array {
-    if (array_key_exists($root_uuid, $this->collectionsCache)) {
-      return $this->collectionsCache[$root_uuid];
-    }
-
     /** @var \Drupal\lark\Entity\LarkSourceInterface $source */
     $source = $this->sourceManager->load($source_id);
     $collection = $this->importer->discoverSourceExport($source, $root_uuid);
@@ -158,8 +172,7 @@ class ExportableFactory implements ExportableFactoryInterface {
       $exportables[$uuid] = $this->createFromExportArray($export, $source);
     }
 
-    $this->collectionsCache[$root_uuid] = $exportables;
-    return $this->collectionsCache[$root_uuid];
+    return $exportables;
   }
 
   /**
@@ -173,7 +186,7 @@ class ExportableFactory implements ExportableFactoryInterface {
         ->create($export->fields('default'));
     }
 
-    $exportable = new Exportable($entity);
+    $exportable = $entity->isNew() ? new Exportable($entity) : $this->newExportable($entity);
     $this->prepareExportable($exportable, $source);
 
     // Override entity export values with source export values.
@@ -190,11 +203,6 @@ class ExportableFactory implements ExportableFactoryInterface {
    * {@inheritdoc}
    */
   public function createFromUuid(string $uuid): ExportableInterface {
-    if (array_key_exists($uuid, $this->exportableCache)) {
-      return $this->exportableCache[$uuid];
-    }
-
-    $found = NULL;
     foreach ($this->entityTypeManager->getDefinitions() as $entity_type) {
       if (!$entity_type->get(EntityTypeInfo::IS_EXPORTABLE)) {
         continue;
@@ -205,14 +213,8 @@ class ExportableFactory implements ExportableFactoryInterface {
           'uuid' => $uuid,
         ]);
       if ($found) {
-        $found = reset($found);
-        break;
+        return $this->createFromEntity(reset($found));
       }
-    }
-
-    if ($found) {
-      $this->exportableCache[$uuid] = $this->createFromEntity($found);
-      return $this->exportableCache[$uuid];
     }
 
     /** @var \Drupal\lark\Entity\LarkSourceInterface[] $sources */
@@ -222,7 +224,6 @@ class ExportableFactory implements ExportableFactoryInterface {
     foreach ($sources as $source) {
       $exportable = $this->createFromSource($source->id(), $uuid);
       if ($exportable) {
-        $this->exportableCache[$uuid] = $exportable;
         return $exportable;
       }
     }
