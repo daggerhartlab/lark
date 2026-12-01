@@ -1,5 +1,5 @@
 lark.base:
-  path: '/admin/lark'
+  path: '/admin/config/lark'
   defaults:
     _title: 'Lark'
     _controller: '\Drupal\lark\Controller\LarkOverview::build'
@@ -7,7 +7,7 @@ lark.base:
     _permission: 'lark administer configuration'
 
 lark.settings:
-  path: '/admin/lark/settings'
+  path: '/admin/config/lark/settings'
   defaults:
     _title: 'Lark Settings'
     _form: 'Drupal\lark\Form\SettingsForm'
@@ -15,7 +15,7 @@ lark.settings:
     _permission: 'lark administer configuration'
 
 lark.action_import_source:
-  path: '/admin/lark/action/import-source/{lark_source}'
+  path: '/admin/config/lark/action/import-source/{lark_source}'
   defaults:
     _title: 'Import Source'
     _controller: '\Drupal\lark\Controller\SourceController::importSource'
@@ -29,7 +29,7 @@ lark.action_import_source:
     _csrf_token: 'TRUE'
 
 lark.action_import_source_entity:
-  path: '/admin/lark/action/import-source-entity/{lark_source}/{uuid}'
+  path: '/admin/config/lark/action/import-source-entity/{lark_source}/{uuid}'
   defaults:
     _title: 'Import Source Entity'
     _controller: '\Drupal\lark\Controller\SourceController::importEntity'
@@ -45,7 +45,7 @@ lark.action_import_source_entity:
     _csrf_token: 'TRUE'
 
 lark.action_download_source:
-  path: '/admin/lark/action/download-source/{lark_source}'
+  path: '/admin/config/lark/action/download-source/{lark_source}'
   defaults:
     _title: 'Download Source Archive'
     _controller: '\Drupal\lark\Controller\SourceController::downloadSource'
@@ -59,7 +59,7 @@ lark.action_download_source:
 
 # Lark source entities.
 entity.lark_source.collection:
-  path: '/admin/lark/source'
+  path: '/admin/config/lark/source'
   defaults:
     _entity_list: 'lark_source'
     _title: 'Sources'
@@ -68,7 +68,7 @@ entity.lark_source.collection:
 
 # Provide a canonical route so that we can easily view the source.
 entity.lark_source.canonical:
-  path: '/admin/lark/source/{lark_source}'
+  path: '/admin/config/lark/source/{lark_source}'
   defaults:
     _controller: '\Drupal\lark\Controller\SourceController::viewSource'
     _title: 'View Source'
@@ -81,7 +81,7 @@ entity.lark_source.canonical:
         type: machine_name
 
 entity.lark_source.add_form:
-  path: '/admin/lark/source/add'
+  path: '/admin/config/lark/source/add'
   defaults:
     _entity_form: 'lark_source.add'
     _title: 'Add a source'
@@ -89,7 +89,7 @@ entity.lark_source.add_form:
     _permission: 'lark administer configuration'
 
 entity.lark_source.edit_form:
-  path: '/admin/lark/source/{lark_source}/edit'
+  path: '/admin/config/lark/source/{lark_source}/edit'
   defaults:
     _entity_form: 'lark_source.edit'
     _title: 'Edit a source'
@@ -97,7 +97,7 @@ entity.lark_source.edit_form:
     _permission: 'lark administer configuration'
 
 entity.lark_source.delete_form:
-  path: '/admin/lark/source/{lark_source}/delete'
+  path: '/admin/config/lark/source/{lark_source}/delete'
   defaults:
     _entity_form: 'lark_source.delete'
     _title: 'Delete a source'
@@ -105,7 +105,7 @@ entity.lark_source.delete_form:
     _permission: 'lark administer configuration'
 
 entity.lark_source.prune_confirm_form:
-  path: '/admin/lark/source/{lark_source}/prune/{prune_target}/confirm'
+  path: '/admin/config/lark/source/{lark_source}/prune/{prune_target}/confirm'
   defaults:
     _form: '\Drupal\lark\Form\LarkSourcePruneConfirmForm'
     _title: 'Confirm Deletion'
@@ -117,7 +117,7 @@ entity.lark_source.prune_confirm_form:
         type: entity:lark_source
 
 entity.lark_source.upload_form:
-  path: '/admin/lark/source/{lark_source}/upload'
+  path: '/admin/config/lark/source/{lark_source}/upload'
   defaults:
     _form: '\Drupal\lark\Form\LarkSourceUploadForm'
     _title: 'Upload Archive'

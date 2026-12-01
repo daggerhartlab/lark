@@ -8,7 +8,7 @@
 
 ## User Interface:
 
-* `/admin/config/development/lark/transactions` - List of all transactions.
+* `/admin/config/lark/transactions` - List of all transactions.
 
 ## How to create a new transaction manually
 

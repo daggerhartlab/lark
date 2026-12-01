@@ -104,11 +104,11 @@ class LarkSourceTest extends KernelTestBase {
     $this->assertSame('lark.lark_source', $definition->getConfigPrefix());
     $this->assertSame('lark administer configuration', $definition->getAdminPermission());
     $this->assertSame([
-      'canonical' => '/admin/lark/source/{lark_source}',
-      'collection' => '/admin/lark/source',
-      'add-form' => '/admin/lark/source/add',
-      'edit-form' => '/admin/lark/source/{lark_source}/edit',
-      'delete-form' => '/admin/lark/source/{lark_source}/delete',
+      'canonical' => '/admin/config/lark/source/{lark_source}',
+      'collection' => '/admin/config/lark/source',
+      'add-form' => '/admin/config/lark/source/add',
+      'edit-form' => '/admin/config/lark/source/{lark_source}/edit',
+      'delete-form' => '/admin/config/lark/source/{lark_source}/delete',
     ], array_intersect_key($definition->getLinkTemplates(), array_flip([
       'canonical',
       'collection',
