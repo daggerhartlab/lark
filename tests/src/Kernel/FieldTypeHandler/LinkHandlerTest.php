@@ -340,6 +340,42 @@ class LinkHandlerTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a placeholder whose URI was changed is an ordinary link.
+   */
+  public function testChangedPlaceholderIsAnOrdinaryLink(): void {
+    $handler = $this->container->get(FieldTypeHandlerManagerInterface::class)->createInstance('link_handler');
+    $this->assertInstanceOf(LinkHandler::class, $handler);
+
+    // The old target exists, so it would be resolved if it were still used.
+    $old_target = $this->createNode('Old target');
+    $link = MenuLinkContent::create([
+      'title' => 'A link',
+      'menu_name' => 'test-menu',
+      'link' => [
+        'uri' => 'https://example.com/new',
+        'options' => [
+          LinkHandler::DEFERRED_TARGET_OPTION => [
+            'entity_type' => 'node',
+            'uuid' => $old_target->uuid(),
+            'scheme' => 'entity',
+          ],
+        ],
+      ],
+    ]);
+    $link->save();
+
+    $this->assertFalse($handler->resolveDeferredReferences($link->get('link')));
+    $this->assertSame([], $handler->getDeferredReferences($link->get('link')));
+    $this->assertSame([], $handler->getFieldReferences($link->get('link')));
+    $this->assertSame('https://example.com/new', $link->get('link')->getValue()[0]['uri']);
+
+    $item = $this->exportedLinkItem($link);
+    $this->assertSame('https://example.com/new', $item['uri']);
+    $this->assertArrayNotHasKey('target_uuid', $item);
+    $this->assertSame([], $item['options']);
+  }
+
+  /**
    * Tests that values already holding a placeholder resolve on import.
    */
   public function testImportResolvesValuesHoldingPlaceholder(): void {

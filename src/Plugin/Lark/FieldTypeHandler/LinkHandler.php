@@ -97,9 +97,14 @@ class LinkHandler extends FieldTypeHandlerBase implements DeferredReferenceHandl
         continue;
       }
 
+      // The placeholder's target is Lark's own bookkeeping and is never
+      // exported, including one left behind on a link that was changed since.
       $deferred = $this->getDeferredTarget($item_value);
-      if ($deferred) {
+      if (is_array($item_value['options'] ?? NULL)) {
         unset($values[$delta]['options'][self::DEFERRED_TARGET_OPTION]);
+      }
+
+      if ($deferred) {
         $values[$delta]['uri'] = $this->buildUri($deferred['scheme'], $deferred['entity_type'], $deferred['uuid']);
         $values[$delta]['target_uuid'] = $deferred['uuid'];
         $values[$delta]['target_entity_type'] = $deferred['entity_type'];
@@ -225,9 +230,16 @@ class LinkHandler extends FieldTypeHandlerBase implements DeferredReferenceHandl
    *
    * @return array|null
    *   Keys 'entity_type', 'uuid' and 'scheme' ('entity'|'internal'), or NULL
-   *   when the item is not a placeholder.
+   *   when the item is not a placeholder: its URI is not the placeholder URI,
+   *   or its options hold no target.
    */
   protected function getDeferredTarget(array $item_value): ?array {
+    // A link whose URI was changed since is no longer a placeholder, even if
+    // its options still hold the target.
+    if (($item_value['uri'] ?? NULL) !== self::PLACEHOLDER_URI) {
+      return NULL;
+    }
+
     $options = $item_value['options'] ?? NULL;
     $deferred = is_array($options) ? ($options[self::DEFERRED_TARGET_OPTION] ?? NULL) : NULL;
     if (!is_array($deferred) || empty($deferred['entity_type']) || empty($deferred['uuid'])) {
