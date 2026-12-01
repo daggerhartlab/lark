@@ -219,6 +219,65 @@ class EnvironmentNeutralExportTest extends KernelTestBase {
   }
 
   /**
+   * Tests that exports don't repeat the entity's label in their metadata.
+   */
+  public function testExportHasNoLabelMetadata(): void {
+    $this->export();
+
+    $this->assertArrayNotHasKey('label', $this->readExport()['_meta']);
+    $this->assertSame('Exported', $this->readExport()['default']['title'][0]['value']);
+    $paragraph_export = Yaml::decode(file_get_contents($this->paragraphExportPath()));
+    $this->assertArrayNotHasKey('label', $paragraph_export['_meta']);
+  }
+
+  /**
+   * Tests that renaming a paragraph's parent leaves the paragraph in sync.
+   */
+  public function testRenamedParentLeavesParagraphInSync(): void {
+    $this->export();
+    $paragraph_id = $this->node->get('field_paragraphs')->referencedEntities()[0]->id();
+
+    $this->node->setTitle('Renamed')->save();
+
+    $this->container->get('kernel')->resetContainer();
+    $this->container = \Drupal::getContainer();
+    $paragraph = $this->container->get('entity_type.manager')->getStorage('paragraph')->load($paragraph_id);
+    $exportable = $this->container->get(ExportableFactoryInterface::class)->createFromEntity($paragraph);
+    $this->assertSame(ExportableStatus::InSync, $exportable->getStatus());
+    $this->assertSame(ExportableStatus::OutOfSync, $this->exportStatus());
+  }
+
+  /**
+   * Tests that an export written with a label is in sync and still imports.
+   */
+  public function testExportWithLabelMetadata(): void {
+    $this->export();
+    $export = $this->readExport();
+    $export['_meta']['label'] = 'A label from an earlier version';
+    file_put_contents($this->exportPath(), Yaml::encode($export));
+
+    $this->assertSame(ExportableStatus::InSync, $this->exportStatus());
+
+    $uuid = $this->node->uuid();
+    $this->node->delete();
+    $this->container->get('kernel')->resetContainer();
+    $this->container = \Drupal::getContainer();
+    $this->container->get(ImporterInterface::class)->importSourceExport('test_source', $uuid, FALSE);
+
+    $imported = $this->container->get('entity.repository')->loadEntityByUuid('node', $uuid);
+    $this->assertInstanceOf(NodeInterface::class, $imported);
+    $this->assertSame('Exported', $imported->label());
+  }
+
+  /**
+   * Returns the export file path of the node's paragraph.
+   */
+  protected function paragraphExportPath(): string {
+    $paragraph = $this->node->get('field_paragraphs')->referencedEntities()[0];
+    return $this->exportDir . '/paragraph/text_block/' . $paragraph->uuid() . '.yml';
+  }
+
+  /**
    * Exports the node.
    */
   protected function export(): void {

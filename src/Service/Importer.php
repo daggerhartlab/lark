@@ -382,12 +382,16 @@ class Importer implements ImporterInterface {
     foreach ($collection as $export) {
       $this->validateExport($export);
       $this->normalizeDefaultLanguage($export);
+      // A field type handler can save a new entity before its values are set,
+      // to get its ID, so the entity is created with its label.
+      $label_key = $this->entityTypeManager->getDefinition($export->entityTypeId())->getKey('label');
+      $label = $label_key ? ($export->getField($label_key)[0]['value'] ?? NULL) : NULL;
       $entity = $this->upserter->getOrCreateEntity(
         $export->uuid(),
         $export->entityTypeId(),
         $export->bundle(),
         $export->defaultLangcode(),
-        $export->label(),
+        is_string($label) ? $label : NULL,
       );
 
       $this->processValuesForImport($entity, $export);

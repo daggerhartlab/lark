@@ -24,8 +24,6 @@ class ExportArray extends \ArrayObject {
       'entity_type' => '',
       // Bundle.
       'bundle' => '',
-      // Export entity label. Only used for debugging.
-      'label' => '',
       // Location of the export's file. Kept in memory only: filled in when
       // the file is found or about to be saved, and left out of the file.
       'path' => '',
@@ -87,7 +85,6 @@ class ExportArray extends \ArrayObject {
     $export
       ->setEntityTypeId($entity->getEntityTypeId())
       ->setBundle($entity->bundle())
-      ->setLabel($entity->label())
       // ->setPath('') // Can't know the path yet.
       ->setUuid($entity->uuid())
       ->setDefaultLangcode($is_translatable ? $default_translation->language()->getId() : LanguageInterface::LANGCODE_NOT_SPECIFIED)
@@ -224,29 +221,6 @@ class ExportArray extends \ArrayObject {
    */
   public function setBundle(string $bundle): self {
     $this->setMeta('bundle', $bundle);
-    return $this;
-  }
-
-  /**
-   * Get the label.
-   *
-   * @return string
-   *   Label.
-   */
-  public function label(): string {
-    return $this->getMeta('label');
-  }
-
-  /**
-   * Set the label.
-   *
-   * @param string $label
-   *   Label.
-   *
-   * @return static
-   */
-  public function setLabel(string $label): self {
-    $this->setMeta('label', $label);
     return $this;
   }
 
