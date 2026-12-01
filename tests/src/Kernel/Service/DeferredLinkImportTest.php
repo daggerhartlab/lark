@@ -402,6 +402,27 @@ class DeferredLinkImportTest extends KernelTestBase {
   }
 
   /**
+   * Tests that importing leaves the importer's discovered exports as read.
+   */
+  public function testImportLeavesDiscoveredExportsUnchanged(): void {
+    $target = $this->createPage(self::UUID_SECOND, 'Target');
+    $host = $this->createPage(self::UUID_FIRST, 'Host', [$target]);
+    $this->exportAndDelete('a_source', $host, $target);
+    $source = LarkSource::load('a_source');
+    $discovered = fn () => $this->importer()->discoverSourceExports($source)->map(fn ($export) => $export->getArrayCopy());
+    $before = $discovered();
+    $this->assertSame('entity:node/' . self::UUID_SECOND, $before[self::UUID_FIRST]['default']['field_link'][0]['uri']);
+
+    $this->importer()->importSource('a_source', FALSE);
+    $this->assertSame($before, $discovered());
+
+    // A second import with the same importer reads the same values.
+    $this->importer()->importSourceExport('a_source', self::UUID_FIRST, FALSE);
+    $this->assertSame($before, $discovered());
+    $this->assertLinkResolved($this->loadPage(self::UUID_FIRST), 0, $this->loadPage(self::UUID_SECOND));
+  }
+
+  /**
    * Creates a page with a known UUID, linking to other pages.
    *
    * @param string $uuid
