@@ -6,3 +6,7 @@ core_version_requirement: ^11.3 || ^12
 hidden: true
 dependencies:
   - lark:lark
+
+# Information added by the release workflow on 2026-12-01
+version: '2.3.0'
+datestamp: 1796165438
